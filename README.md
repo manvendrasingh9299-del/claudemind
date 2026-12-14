@@ -1,11 +1,29 @@
 # ClaudeMind
 
-An immersive project observability interface concept. The central canvas renders a living, rotatable 3D-style graph of project modules with active, context, changed, and tool nodes. The side panels show the project tree, current work summary, and chronological event stream.
+ClaudeMind is a local workbench for observing Claude Code activity. The 3D-style project map remains an illustration; the session panel and event counters below it update from real Claude Code hooks.
 
-## Run
+## Start the local bridge
 
-Open `index.html` in a browser. The graph is drawn on Canvas and needs no build step or dependencies.
+Requires Node.js 18 or later. From this directory run:
 
-## Live Claude Code integration
+```sh
+npm start
+```
 
-The current screen uses illustrative sample events. To make it reflect a real session, connect Claude Code lifecycle hooks and local file watching to an event service, then stream tool, file, and progress events into the UI. Claude Code does not expose private internal reasoning; show concise user-facing summaries and observable work instead.
+Open [http://127.0.0.1:4174](http://127.0.0.1:4174). The bridge listens on loopback only and keeps the latest 250 events in memory. It does not persist event data.
+
+## Connect Claude Code
+
+1. Copy the hook entries from `claude-hooks.example.json` into the `hooks` object in your Claude Code user settings at `~/.claude/settings.json`. Merge them with existing settings; do not replace the whole file.
+2. Replace `/ABSOLUTE/PATH/TO/ClaudeMind` in each command's `args` with the full path to this checkout.
+3. Restart Claude Code or start a new session. Open ClaudeMind in the browser while the bridge is running.
+
+The hooks run asynchronously so they do not block Claude Code. They observe session start/end, prompt submission (without its text), tool start/completion/failure, and turn completion. The bridge keeps only safe summaries, event type, tool name, file basename, session ID, and project path. Prompt text, tool arguments, and tool results are not sent to the browser or retained.
+
+If the bridge is stopped, the hook sender quietly drops the event and Claude Code continues normally. The session panel will show the bridge as offline and reconnect automatically when it returns.
+
+Claude Code hooks are documented in the [official hooks reference](https://code.claude.com/docs/en/hooks).
+
+## Privacy and scope
+
+The service accepts requests only over localhost and keeps event history in memory. The example file tree and 3D graph are illustrative until the real project graph is implemented. ClaudeMind surfaces observable work and user-facing event summaries; it does not expose Claude's private internal reasoning.
