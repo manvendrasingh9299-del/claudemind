@@ -1,6 +1,6 @@
 # ClaudeMind
 
-ClaudeMind is a local workbench for observing Claude Code activity. The workflow atlas presents an animated globe, live session signals, active files, and short term activity charts. The globe itself is illustrative; session data comes from real Claude Code hooks.
+ClaudeMind is a local workbench for observing Claude Code activity. The neural operations view presents animated workflow filaments, live session signals, recent activity, and compact project telemetry. The filament map is illustrative; session data comes from real Claude Code hooks.
 
 ## Start the local bridge
 
