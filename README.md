@@ -1,6 +1,6 @@
 # ClaudeMind
 
-ClaudeMind is a local workbench for observing Claude Code activity. The 3D-style project map remains an illustration; the session panel and event counters below it update from real Claude Code hooks.
+ClaudeMind is a local workbench for observing Claude Code activity. The workflow atlas presents an animated globe, live session signals, active files, and short term activity charts. The globe itself is illustrative; session data comes from real Claude Code hooks.
 
 ## Start the local bridge
 
