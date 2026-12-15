@@ -1,6 +1,6 @@
 # ClaudeMind
 
-ClaudeMind is a local workbench for observing Claude Code activity. The neural operations view presents animated workflow filaments, live session signals, recent activity, and compact project telemetry. The filament map is illustrative; session data comes from real Claude Code hooks.
+ClaudeMind is a local workbench for observing Claude Code activity. The neural operations view presents animated workflow filaments, live session signals, project files and imports, recent activity, and local session replay.
 
 ## Start the local bridge
 
@@ -12,6 +12,14 @@ npm start
 
 Open [http://127.0.0.1:4174](http://127.0.0.1:4174). The bridge listens on loopback only and keeps the latest 250 events in memory. It does not persist event data.
 
+## Select a project
+
+Choose **Choose Project** in the app and pick a folder. ClaudeMind reads that selected directory in the browser, skips common dependency/build folders, and builds a file and import map for supported JavaScript, TypeScript, Python, Go, Rust, Java, PHP, Ruby, Vue, and Svelte files. The graph caps the scan at 1,500 files and shows an accessible, filterable file list as a 2D alternative.
+
+The browser remembers the selected folder handle in IndexedDB. It asks for folder access again if the browser permission expires. Browsers without the File System Access API can use the directory upload picker; that fallback must be selected again after a reload.
+
+Git branch information comes from the selected folder's .git/HEAD file. Working tree counts compare file sizes and modification times to the Git index. They are a local summary and may differ from git status for staged changes or ignored files.
+
 ## Connect Claude Code
 
 1. Copy the hook entries from `claude-hooks.example.json` into the `hooks` object in your Claude Code user settings at `~/.claude/settings.json`. Merge them with existing settings; do not replace the whole file.
@@ -20,10 +28,14 @@ Open [http://127.0.0.1:4174](http://127.0.0.1:4174). The bridge listens on loopb
 
 The hooks run asynchronously so they do not block Claude Code. They observe session start/end, prompt submission (without its text), tool start/completion/failure, and turn completion. The bridge keeps only safe summaries, event type, tool name, file basename, session ID, and project path. Prompt text, tool arguments, and tool results are not sent to the browser or retained.
 
+The project picker and hook events can be used independently. The graph updates when the project is scanned and highlights file names seen in hook activity.
+
 If the bridge is stopped, the hook sender quietly drops the event and Claude Code continues normally. The session panel will show the bridge as offline and reconnect automatically when it returns.
 
 Claude Code hooks are documented in the [official hooks reference](https://code.claude.com/docs/en/hooks).
 
-## Privacy and scope
+## Session history and privacy
 
-The service accepts requests only over localhost and keeps event history in memory. The example file tree and 3D graph are illustrative until the real project graph is implemented. ClaudeMind surfaces observable work and user-facing event summaries; it does not expose Claude's private internal reasoning.
+Session summaries are stored in this browser's IndexedDB, with 30-day retention by default. Change retention or delete all saved sessions from **Session History**. Each session keeps up to 5,000 minimized events. The server's live event buffer remains in memory and clears when the bridge restarts.
+
+The service accepts requests only over localhost. Project files are read only from the folder selected in the browser and are not uploaded to a remote service. ClaudeMind surfaces observable work and user-facing event summaries; it does not expose Claude's private internal reasoning.
