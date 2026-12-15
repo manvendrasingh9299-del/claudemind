@@ -6,12 +6,14 @@ import path from 'node:path';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const host = '127.0.0.1';
 const port = Number(process.env.PORT || 4174);
-const maxBodyBytes = 256 * 1024;
+const maxBodyBytes = 2 * 1024 * 1024;
 const maxEvents = 250;
+const maxProjectNodes = 1500;
 const clients = new Set();
 const events = [];
 const sessions = new Map();
 let nextId = 1;
+let projectGraph = { name: '', branch: '', status: '', files: [], edges: [] };
 
 function safeString(value, max = 180) {
   return typeof value === 'string' ? value.slice(0, max) : '';
@@ -116,13 +118,38 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(currentStatus()));
     return;
   }
+  if (req.method === 'GET' && url.pathname === '/api/project') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(projectGraph));
+    return;
+  }
   if (req.method === 'GET' && url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.write('retry: 2000\n\n');
     clients.add(res);
     send(res, 'snapshot', events);
     send(res, 'status', currentStatus());
+    send(res, 'project', projectGraph);
     res.on('close', () => clients.delete(res));
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/project') {
+    if (!req.headers['content-type']?.includes('application/json')) { res.writeHead(415).end('Expected JSON'); return; }
+    try {
+      const payload = await readJson(req);
+      if (!payload || typeof payload !== 'object' || !Array.isArray(payload.files) || !Array.isArray(payload.edges)) throw new Error('Invalid project graph');
+      const files = payload.files.slice(0, maxProjectNodes).filter(file => {
+        if (!file || typeof file.path !== 'string' || file.path.length > 240) return false;
+        const parts = file.path.replaceAll('\\', '/').split('/');
+        return !file.path.startsWith('/') && !parts.includes('..') && !parts.includes('');
+      }).map(file => ({ path: file.path.replaceAll('\\', '/'), type: file.type === 'folder' ? 'folder' : 'file', language: safeString(file.language, 32) }));
+      const fileSet = new Set(files.map(file => file.path));
+      const edges = payload.edges.slice(0, maxProjectNodes * 4).filter(edge => fileSet.has(edge?.from) && fileSet.has(edge?.to)).map(edge => ({ from: edge.from, to: edge.to }));
+      projectGraph = { name: safeString(payload.name, 100), branch: safeString(payload.branch, 120), status: safeString(payload.status, 160), files, edges };
+      for (const client of clients) send(client, 'project', projectGraph);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ files: files.length, edges: edges.length }));
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('Invalid project graph');
+    }
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/hooks') {
