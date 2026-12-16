@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClaudeMind replay</title>
+<style>
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#04050a;color:#e9ecf5;font:13px system-ui,sans-serif}
+canvas{flex:1;min-height:0;width:100%;object-fit:contain}
+nav{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:center;padding:12px}
+button{font:inherit;color:inherit;background:#0b0d15;border:1px solid #ffffff33;border-radius:20px;padding:8px 16px;cursor:pointer}#save{background:#e9ecf5;color:#04050a}a{color:#8ab4ff}
+</style></head><body>
+<canvas id="stage" role="img" aria-label="Animated replay of your Claude Code session"></canvas>
+<nav><button id="again">Replay</button><button id="save">Save video</button><label><input type="checkbox" id="names"> Show file names</label><label><input type="checkbox" id="tall"> Vertical</label><a href="/">Live view</a><span id="note" role="status"></span></nav>
+<script src="replay.js"></script></body></html>
