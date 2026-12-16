@@ -1,13 +1,34 @@
 {
   "name": "claudemind",
-  "version": "0.2.0",
-  "private": true,
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --check server.mjs && node --check public/app.js && node --check public/graph-view.js && node --test"
+    "test": "node --check server.mjs && node --check public/app.js && node --check public/graph-view.js && node --test",
+    "hooks": "node bin/claudemind.mjs hooks"
   },
   "engines": {
     "node": ">=18"
-  }
+  },
+  "description": "Live, animated view of what Claude Code is doing in your project.",
+  "license": "MIT",
+  "bin": {
+    "claudemind": "bin/claudemind.mjs"
+  },
+  "files": [
+    "bin",
+    "public",
+    "scripts",
+    "server.mjs",
+    "claude-hooks.example.json"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/manvendrasingh9299-del/claudemind.git"
+  },
+  "keywords": [
+    "claude-code",
+    "visualization",
+    "hooks"
+  ]
 }
