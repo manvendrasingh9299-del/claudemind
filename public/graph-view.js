@@ -12,21 +12,20 @@
   let paused = reduceMotion;
   let activePaths = new Set();
   const nodeColor = node => node.path === selectedPath ? '#ffffff' : activePaths.has(node.path) ? '#ffb454' : palette[node.colorIndex];
-  const linkColor = link => link.active ? '#ffcf8f' : '#59657a';
+  const linkColor = link => link.active ? '#ffcf8f' : '#d9d0c8';
 
-  const graph = Factory()(host)
-    .backgroundColor('#171b22')
+  const graph = new Factory(host, { controlType: 'orbit', rendererConfig: { alpha: true, antialias: true } })
+    .backgroundColor('rgba(0,0,0,0)')
     .showNavInfo(false)
-    .controlType('orbit')
     .enableNodeDrag(true)
     .nodeRelSize(4.2)
     .nodeOpacity(0.96)
     .nodeResolution(12)
-    .nodeLabel(node => `${node.path}\n${node.language || 'source'} · ${node.degree} connections`)
+    .nodeLabel(node => `${node.path.replace(/[<>&]/g, '')} (${node.kind || node.language || 'source'})`)
     .nodeVal(node => Math.min(7, 1.4 + Math.sqrt(node.degree || 0)))
     .nodeColor(nodeColor)
     .linkColor(linkColor)
-    .linkOpacity(link => link.active ? 0.82 : 0.24)
+    .linkOpacity(0.5)
     .linkWidth(link => link.active ? 0.65 : 0.22)
     .linkDirectionalParticles(link => paused ? 0 : link.active ? 3 : graphData.links.length > 2500 ? 0 : 1)
     .linkDirectionalParticleWidth(link => link.active ? 1.8 : 1.05)
@@ -36,7 +35,7 @@
     .d3VelocityDecay(0.28)
     .cooldownTicks(220)
     .onNodeClick(node => {
-      if (node) window.dispatchEvent(new CustomEvent('claudemind:select-file', { detail: node.path }));
+      if (node && !node.kind) window.dispatchEvent(new CustomEvent('claudemind:select-file', { detail: node.path }));
     })
     .onBackgroundClick(() => window.dispatchEvent(new CustomEvent('claudemind:clear-selection')))
     .onEngineStop(() => { if (graphData.nodes.length) graph.zoomToFit(550, 72); });
@@ -66,14 +65,40 @@
     return { nodes, links };
   }
 
-  function update(project, nextEvents, path) {
-    if (project !== currentProject) {
-      currentProject = project;
-      graphData = toGraph(project);
-      graph.graphData(graphData);
+  const SAMPLE = [['Read', 'server.mjs'], ['Read', 'app.js'], ['Grep', 'app.js'], ['Edit', 'styles.css'], ['Edit', 'app.js'], ['Bash', 'package.json']].map(([tool, file]) => ({ tool, file }));
+  let currentKey = null;
+
+  function withWorkflow({ nodes, links }, list) {
+    const add = (id, kind, colorIndex) => nodes.some(n => n.id === id) || nodes.push({ id, path: id, kind, colorIndex, degree: 6 });
+    const link = (source, target) => links.some(l => l.source === source && l.target === target) || links.push({ source, target, active: false });
+    for (const { tool, file } of list) {
+      add('Claude Code', 'agent', 3);
+      add(tool, 'tool', 5);
+      link('Claude Code', tool);
+      if (!file) continue;
+      let node = nodes.find(n => n.path === file || n.path.endsWith('/' + file));
+      if (!node) { add(file, 'file', 0); node = nodes[nodes.length - 1]; }
+      link(tool, node.id);
     }
+    return { nodes, links };
+  }
+
+  function update(project, nextEvents, path) {
     events = nextEvents || [];
     selectedPath = path || '';
+    const recent = events.slice(0, 30).filter(event => event.tool);
+    const sample = !recent.length && !project?.files?.length;
+    const key = recent.map(event => `${event.tool}:${event.file || ''}`).join('|');
+    if (project !== currentProject || key !== currentKey) {
+      currentProject = project;
+      currentKey = key;
+      const old = new Map(graphData.nodes.map(node => [node.id, node]));
+      const next = withWorkflow(toGraph(project), sample ? SAMPLE : recent);
+      next.nodes = next.nodes.map(node => Object.assign(old.get(node.id) || {}, node));
+      graphData = next;
+      graph.graphData(graphData);
+    }
+    document.querySelector('#sample-note').hidden = !sample;
     activePaths = new Set();
     for (const event of events.slice(0, 30)) {
       if (!event.file) continue;
@@ -96,6 +121,23 @@
     phi = Math.max(0.12, Math.min(Math.PI - 0.12, phi));
     graph.cameraPosition({ x: radius * Math.sin(phi) * Math.sin(theta), y: radius * Math.cos(phi), z: radius * Math.sin(phi) * Math.cos(theta) }, { x: target.x, y: target.y, z: target.z }, 450);
   }
+
+  const labels = document.querySelector('#labels');
+  (function placeLabels() {
+    labels.replaceChildren(...graphData.nodes.filter(node => node.kind && node.x !== undefined).map(node => {
+      const point = graph.graph2ScreenCoords(node.x, node.y, node.z);
+      const tag = document.createElement('span');
+      tag.textContent = node.path;
+      tag.style.cssText = `left:${point.x}px;top:${point.y}px`;
+      return tag;
+    }));
+    requestAnimationFrame(placeLabels);
+  })();
+  graph.d3Force('link').distance(70);
+  graph.d3Force('charge').strength(-220);
+  graph.warmupTicks(90);
+  update(null, [], '');
+  setTimeout(() => graph.zoomToFit(600, 180), 900);
 
   window.ClaudeMindGraph = {
     update,
