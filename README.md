@@ -1,12 +1,13 @@
 # ClaudeMind
 
-ClaudeMind is a local workbench for observing Claude Code activity. The neural operations view presents animated workflow filaments, live session signals, project files and imports, recent activity, and local session replay.
+ClaudeMind is a local workbench for observing Claude Code activity. Its interactive 3D graph is built from imports in the selected project and highlights files seen in live hook events. A node inspector, live activity feed, session signals, filterable project file list, and local session replay give the graph useful context.
 
 ## Start the local bridge
 
-Requires Node.js 18 or later. From this directory run:
+Requires Node.js 18 or later. Install the pinned dependencies, then start the local bridge:
 
 ```sh
+npm install
 npm start
 ```
 
@@ -28,7 +29,9 @@ Git branch information comes from the selected folder's .git/HEAD file. Working 
 
 The hooks run asynchronously so they do not block Claude Code. They observe session start/end, prompt submission (without its text), tool start/completion/failure, and turn completion. The bridge keeps only safe summaries, event type, tool name, file basename, session ID, and project path. Prompt text, tool arguments, and tool results are not sent to the browser or retained.
 
-The project picker and hook events can be used independently. The graph updates when the project is scanned and highlights file names seen in hook activity.
+The project picker and hook events can be used independently. The 3D force graph maps detected source imports, colors clusters by folder, and highlights files seen in hook activity. Drag to rotate, scroll to zoom, select a node to inspect its imports, and use the filterable project file map as a keyboard-accessible alternative. Reduced-motion preferences disable the graph's moving particles and ambient rotation. Very large import maps keep the graph readable by limiting particles.
+
+The visualization uses [3d-force-graph](https://github.com/vasturiano/3d-force-graph), an MIT-licensed open-source library. Its browser bundle is served from the local installation, so the visualization does not depend on a third-party CDN. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license details.
 
 If the bridge is stopped, the hook sender quietly drops the event and Claude Code continues normally. The session panel will show the bridge as offline and reconnect automatically when it returns.
 
