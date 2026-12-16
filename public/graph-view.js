@@ -3,12 +3,12 @@
   const host = $('#graph3d'), labels = $('#labels'), strip = $('#steps');
   const canvas = host.appendChild(document.createElement('canvas'));
   const ctx = canvas.getContext('2d');
-  const S = 160, P = 36, TAU = Math.PI * 2, COLORS = ['#5ee6c5', '#8ab4ff', '#ffc46b', '#d79bff', '#ff8fa3'];
+  const S = 160, P = 36, TAU = Math.PI * 2, COLORS = ['#4fe3d0', '#ff5d8f', '#ffc24b', '#9b7bff', '#7ee862', '#ff8a4c'];
   const SAMPLE = Array.from({ length: 48 }, (_, i) => ({ id: i, tool: ['Read', 'Grep', 'Edit', 'Bash', 'Write'][(i * 7 % 11) % 5], file: ['server.mjs', 'app.js', 'styles.css', 'package.json', 'index.html', 'README.md', 'ui.test.mjs', 'ci.yml'][(i * i + 3 * i) % 13 % 8] }));
   const current = new Float32Array(S * P * 3), goal = new Float32Array(S * P * 3);
   const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; };
   let items = [], tools = [], files = [], counts = {}, anchors = [], pills = [];
-  let view = 'orbit', focus = null, hover = null, step = 0, signature = '';
+  let view = 'neural', focus = null, hover = null, step = 0, signature = '';
   let yaw = 0, pitch = -0.5, zoom = 1, mx = 0, my = 0, over = false, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const toolAngle = t => t / tools.length * TAU;
@@ -16,7 +16,15 @@
   const toolY = t => tools.length > 1 ? t / (tools.length - 1) * 300 - 150 : 0;
   const bubble = f => { const r = 62 * Math.sqrt(f + 0.3), a = f * 2.4; return [r * Math.cos(a), r * Math.sin(a) * 0.7]; };
 
+  const hub = t => { const a = toolAngle(t) - 1.2; return [Math.cos(a) * 250, Math.sin(a) * 140, Math.sin(a * 2) * 110]; };
+
   const VIEWS = {
+    neural(s, p, t) {
+      const c = hub(t), web = s % 3 === 0, wave = Math.sin(p * Math.PI);
+      return c.map((v, k) => web
+        ? v + hash(s, k + Math.floor(p * 7)) * 130
+        : v * p + hash(s, k + 11) * 150 * p * p + Math.sin(p * 9 + s + k * 2) * 24 * wave);
+    },
     orbit(s, p, t, f) {
       if (s % 4 === 0) { const a = p * TAU * 2 + s, b = hash(s, 1) * Math.PI; return [46 * Math.cos(a) * Math.cos(b), 46 * Math.sin(b), 46 * Math.sin(a) * Math.cos(b)]; }
       const a = toolAngle(t) + p * 1.7 + hash(s, 2) * p * 0.8, r = 45 + p * (170 + f % 4 * 30);
@@ -40,6 +48,7 @@
 
   function labelPoint(kind, i) {
     const isTool = kind === 'tool';
+    if (view === 'neural') return isTool ? hub(i) : null;
     if (view === 'orbit') { const a = isTool ? toolAngle(i) + 0.7 : toolAngle(i % tools.length) + 1.7 + i * 0.13; const r = isTool ? 110 : 225 + i % 4 * 24; return [r * Math.cos(a), isTool ? 0 : i % 3 * 40 - 40, r * Math.sin(a)]; }
     if (view === 'timeline') return isTool ? [-360, toolY(i), 0] : null;
     if (view === 'flow') return isTool ? [tools.length > 1 ? i / (tools.length - 1) * 440 - 220 : 0, -185, 0] : [fileX(i), 180 + i % 2 * 24, 0];
@@ -85,6 +94,11 @@
       Object.assign(el.dataset, { kind, key, index: i });
       el.className = 'pill';
       el.textContent = key.split('/').pop();
+      if (kind === 'tool') {
+        const calls = items.filter(e => e.tool === key);
+        el.dataset.sub = `${calls.length} calls · ${new Set(calls.map(e => e.file)).size} files`;
+        el.style.setProperty('--c', COLORS[i % COLORS.length]);
+      }
       el.onclick = () => choose(key);
       el.onpointerenter = () => { hover = key; };
       el.onpointerleave = () => { hover = null; };
@@ -97,7 +111,15 @@
       b.onclick = () => choose(e.file);
       return b;
     }));
-    step = 0;
+    $('#systems').replaceChildren(...tools.map((tool, i) => {
+      const row = document.createElement('button');
+      row.textContent = tool;
+      row.dataset.count = items.filter(e => e.tool === tool).length;
+      row.style.setProperty('--c', COLORS[i % COLORS.length]);
+      row.onclick = () => choose(tool);
+      return row;
+    }));
+    step = items.length - 1;
     layout();
   }
 
@@ -108,25 +130,42 @@
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const pull = v => Math.sign(v) * Math.max(0, Math.abs(v) - 0.35) / 0.65;
-    if (view === 'orbit') {
+    if (view === 'orbit' || view === 'neural') {
       if (!paused && hover === null) {
-        yaw += over ? pull(mx) * 0.03 : 0.0025;
+        yaw += over ? pull(mx) * 0.03 : 0.0018;
         pitch = Math.max(-1.2, Math.min(1.2, pitch + (over ? pull(my) * 0.02 : 0)));
       }
     } else { yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 0.9; pitch *= 0.9; }
     const scale = Math.min(w / 1000, h / 620) * zoom, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const project = (x, y, z) => {
       const x1 = x * cy - z * sy, z1 = x * sy + z * cy, y1 = y * cp - z1 * sp, d = 900 / (900 + y * sp + z1 * cp);
-      return [w / 2 + x1 * d * scale, h / 2 + y1 * d * scale];
+      return [w / 2 + x1 * d * scale, h / 2 - (view === 'neural' ? 45 : 0) + y1 * d * scale];
     };
     for (let i = 0; i < current.length; i++) current[i] += (goal[i] - current[i]) * (paused ? 1 : 0.04 + (i / current.length) * 0.05);
     const active = hover ?? focus, now = items[step];
     ctx.globalCompositeOperation = 'lighter';
+    if (view === 'neural') {
+      const time = paused ? 0 : performance.now() / 1000;
+      ctx.fillStyle = '#9fc4ff';
+      for (let i = 0; i < 460; i++) {
+        const star = i < 200, a = i / 260 * TAU + time * 0.12;
+        const [x, y] = star ? [(hash(i, 1) + 0.5) * w, (hash(i, 2) + 0.5) * h]
+          : project(Math.cos(a) * (390 + hash(i, 3) * 25), Math.sin(a * 2) * 45 + Math.cos(a) * 110, Math.sin(a) * 390);
+        ctx.globalAlpha = star ? 0.25 : 0.55;
+        ctx.fillRect(x, y, star ? 1 : 2, star ? 1 : 2);
+      }
+      const [x, y] = project(0, 0, 0), r = (110 + Math.sin(time * 2) * 12) * scale;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+      [[0, '#fff'], [0.12, '#fff1dccc'], [0.4, '#c98bff44'], [1, '#0000']].forEach(stop => glow.addColorStop(...stop));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
     const tick = paused ? 0 : performance.now() / 90;
     for (let s = 0; s < S && items.length; s++) {
       const e = items[s % items.length], on = active === null ? e === now : e.tool === active || e.file === active;
       ctx.strokeStyle = ctx.fillStyle = COLORS[tools.indexOf(e.tool) % COLORS.length];
-      ctx.globalAlpha = on ? 0.8 : active === null ? 0.17 : 0.04;
+      ctx.globalAlpha = on ? 0.85 : active === null ? (view === 'neural' ? 0.3 : 0.17) : 0.05;
       ctx.lineWidth = on ? 1.2 : 0.6;
       ctx.beginPath();
       const points = [];
@@ -162,6 +201,9 @@
     };
     return b;
   }));
+  setInterval(() => {
+    $('#status').textContent = `${$('#session-state').textContent} · ${new Date().toLocaleTimeString()}`;
+  }, 1000);
   addEventListener('pointermove', e => { over = e.pointerType === 'mouse' && e.target === canvas; mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(2.5, zoom * (e.deltaY > 0 ? 0.92 : 1.08))); }, { passive: false });
   canvas.addEventListener('click', () => { choose(null); document.dispatchEvent(new CustomEvent('claudemind:clear-selection')); });
