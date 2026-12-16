@@ -118,7 +118,6 @@ const server = createServer(async (req, res) => {
     ['/graph-view.js', ['public/graph-view.js', 'text/javascript; charset=utf-8']],
     ['/styles.css', ['public/styles.css', 'text/css; charset=utf-8']],
     ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
-    ['/vendor/3d-force-graph.min.js', ['node_modules/3d-force-graph/dist/3d-force-graph.min.js', 'text/javascript; charset=utf-8']]
   ]);
   if (req.method === 'GET' && staticFiles.has(url.pathname)) {
     const [file, contentType] = staticFiles.get(url.pathname);
