@@ -2,6 +2,24 @@
 
 A local, animated view of what Claude Code is doing in your project: which tools it calls and which files it touches.
 
+## Replay your last session
+
+```sh
+npx github:manvendrasingh9299-del/claudemind
+```
+
+No setup: it reads the newest Claude Code transcript on your machine, plays it back, ends on a summary and saves a video. File names are hidden unless you turn them on. Only tool names, file names, timing and failures are read into the page. From a clone, use `npm run replay`.
+
+## Live view
+
+Requires Node.js 18 or later. There are no runtime dependencies.
+
+```sh
+git clone https://github.com/manvendrasingh9299-del/claudemind.git
+cd claudemind
+npm start
+```
+
 ## Quick start
 
 Requires Node.js 18 or later. There are no runtime dependencies.
@@ -11,6 +29,7 @@ git clone https://github.com/manvendrasingh9299-del/claudemind.git
 cd claudemind
 npm start
 ```
+
 
 Open http://127.0.0.1:4174. A sample workflow plays until there is real activity.
 

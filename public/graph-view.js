@@ -177,7 +177,10 @@
       ctx.fillStyle = glow;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
+
+
     const tick = paused ? 0 : performance.now() / 90;
+
     for (let s = 0; s < S && items.length; s++) {
       const e = items[s % items.length], on = active === null ? e === now : e.tool === active || e.file === active;
       ctx.strokeStyle = ctx.fillStyle = COLORS[tools.indexOf(e.tool) % COLORS.length];
