@@ -4,9 +4,14 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
+
     "test": "node --check server.mjs && node --check public/app.js && node --check public/graph-view.js && node --check public/replay.js && node --check lib/transcript.mjs && node --test",
     "hooks": "node bin/claudemind.mjs hooks",
     "replay": "node bin/claudemind.mjs"
+
+    "test": "node --check server.mjs && node --check public/app.js && node --check public/graph-view.js && node --test",
+    "hooks": "node bin/claudemind.mjs hooks"
+
   },
   "engines": {
     "node": ">=18"
@@ -21,8 +26,12 @@
     "public",
     "scripts",
     "server.mjs",
+
     "claude-hooks.example.json",
     "lib"
+
+    "claude-hooks.example.json"
+
   ],
   "repository": {
     "type": "git",

@@ -20,6 +20,17 @@ cd claudemind
 npm start
 ```
 
+## Quick start
+
+Requires Node.js 18 or later. There are no runtime dependencies.
+
+```sh
+git clone https://github.com/manvendrasingh9299-del/claudemind.git
+cd claudemind
+npm start
+```
+
+
 Open http://127.0.0.1:4174. A sample workflow plays until there is real activity.
 
 ## Connect Claude Code
