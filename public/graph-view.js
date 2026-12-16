@@ -4,7 +4,6 @@
   const canvas = host.appendChild(document.createElement('canvas'));
   const ctx = canvas.getContext('2d');
   const S = 260, P = 40, TAU = Math.PI * 2, COLORS = ['#4fe3d0', '#ff5d8f', '#ffc24b', '#9b7bff', '#7ee862', '#ff8a4c'];
-  const S = 160, P = 36, TAU = Math.PI * 2, COLORS = ['#4fe3d0', '#ff5d8f', '#ffc24b', '#9b7bff', '#7ee862', '#ff8a4c'];
   const SAMPLE = Array.from({ length: 48 }, (_, i) => ({ id: i, tool: ['Read', 'Grep', 'Edit', 'Bash', 'Write'][(i * 7 % 11) % 5], file: ['server.mjs', 'app.js', 'styles.css', 'package.json', 'index.html', 'README.md', 'ui.test.mjs', 'ci.yml'][(i * i + 3 * i) % 13 % 8] }));
   const current = new Float32Array(S * P * 3), goal = new Float32Array(S * P * 3);
   const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; };
@@ -24,7 +23,6 @@
       const c = hub(t), web = s % 3 === 0, wave = Math.sin(p * Math.PI);
       return c.map((v, k) => web
         ? v + Math.sin(p * TAU + s + k * 2.1) * hash(s, k) * 150 + Math.cos(p * TAU * 2 + s + k) * 16
-        ? v + hash(s, k + Math.floor(p * 7)) * 130
         : v * p + hash(s, k + 11) * 150 * p * p + Math.sin(p * 9 + s + k * 2) * 24 * wave);
     },
     orbit(s, p, t, f) {
@@ -152,8 +150,6 @@
         vy += ((over ? pull(my) * 0.018 : 0) - vy) * ease(0.06);
         yaw += vx * dt * 60;
         pitch = Math.max(-1.2, Math.min(1.2, pitch + vy * dt * 60));
-        yaw += over ? pull(mx) * 0.03 : 0.0018;
-        pitch = Math.max(-1.2, Math.min(1.2, pitch + (over ? pull(my) * 0.02 : 0)));
       }
     } else { yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 0.9; pitch *= 0.9; }
     const scale = Math.min(w / 1000, h / 620) * zoom, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
