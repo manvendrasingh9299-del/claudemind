@@ -109,20 +109,22 @@ const server = createServer(async (req, res) => {
 
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
     try {
-      const html = await readFile(path.join(root, 'index.html'));
+      const html = await readFile(path.join(root, 'public', 'index.html'));
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html);
     } catch { res.writeHead(500).end('Could not load the interface'); }
     return;
   }
   const staticFiles = new Map([
-    ['/graph-view.js', ['graph-view.js', 'text/javascript; charset=utf-8']],
+    ['/graph-view.js', ['public/graph-view.js', 'text/javascript; charset=utf-8']],
+    ['/styles.css', ['public/styles.css', 'text/css; charset=utf-8']],
+    ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
     ['/vendor/3d-force-graph.min.js', ['node_modules/3d-force-graph/dist/3d-force-graph.min.js', 'text/javascript; charset=utf-8']]
   ]);
   if (req.method === 'GET' && staticFiles.has(url.pathname)) {
     const [file, contentType] = staticFiles.get(url.pathname);
     try {
       const content = await readFile(path.join(root, file));
-      res.writeHead(200, { 'content-type': contentType, 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' }).end(content);
+      res.writeHead(200, { 'content-type': contentType, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }).end(content);
     } catch { res.writeHead(404).end('Not found'); }
     return;
   }

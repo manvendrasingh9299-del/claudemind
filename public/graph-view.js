@@ -3,7 +3,7 @@
   const Factory = window.ForceGraph3D;
   if (!host || !Factory) return;
 
-  const palette = ['#c7a4ff', '#f0a9dd', '#85d9e7', '#9cb5ff', '#f4bd8b', '#92d8b6'];
+  const palette = ['#7aa2ff', '#8fb8d8', '#a9a6e8', '#6fc3c9', '#b8c2d6', '#64d3a2'];
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let graphData = { nodes: [], links: [] };
   let currentProject = null;
@@ -11,11 +11,11 @@
   let selectedPath = '';
   let paused = reduceMotion;
   let activePaths = new Set();
-  const nodeColor = node => node.path === selectedPath ? '#fff4ff' : activePaths.has(node.path) ? '#ff8ec8' : palette[node.colorIndex];
-  const linkColor = link => link.active ? '#ffc2e4' : '#9778b8';
+  const nodeColor = node => node.path === selectedPath ? '#ffffff' : activePaths.has(node.path) ? '#ffb454' : palette[node.colorIndex];
+  const linkColor = link => link.active ? '#ffcf8f' : '#59657a';
 
   const graph = Factory()(host)
-    .backgroundColor('#08070d')
+    .backgroundColor('#171b22')
     .showNavInfo(false)
     .controlType('orbit')
     .enableNodeDrag(true)
@@ -30,7 +30,7 @@
     .linkWidth(link => link.active ? 0.65 : 0.22)
     .linkDirectionalParticles(link => paused ? 0 : link.active ? 3 : graphData.links.length > 2500 ? 0 : 1)
     .linkDirectionalParticleWidth(link => link.active ? 1.8 : 1.05)
-    .linkDirectionalParticleColor(link => link.active ? '#ffd0ea' : '#b99bff')
+    .linkDirectionalParticleColor(link => link.active ? '#ffd8a3' : '#8fa6d6')
     .linkDirectionalParticleSpeed(0.0024)
     .d3AlphaDecay(0.035)
     .d3VelocityDecay(0.28)
