@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { loadReplay } from './lib/transcript.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const host = '127.0.0.1';
@@ -114,7 +115,14 @@ const server = createServer(async (req, res) => {
     } catch { res.writeHead(500).end('Could not load the interface'); }
     return;
   }
+  if (req.method === 'GET' && url.pathname === '/api/replay') {
+    const replay = await loadReplay().catch(() => null);
+    res.writeHead(replay ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(replay));
+    return;
+  }
   const staticFiles = new Map([
+    ['/replay', ['public/replay.html', 'text/html; charset=utf-8']],
+    ['/replay.js', ['public/replay.js', 'text/javascript; charset=utf-8']],
     ['/graph-view.js', ['public/graph-view.js', 'text/javascript; charset=utf-8']],
     ['/styles.css', ['public/styles.css', 'text/css; charset=utf-8']],
     ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
