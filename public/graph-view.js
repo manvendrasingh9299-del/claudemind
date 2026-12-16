@@ -1,161 +1,169 @@
 (() => {
-  const host = document.querySelector('#graph3d');
-  const Factory = window.ForceGraph3D;
-  if (!host || !Factory) return;
+  const $ = s => document.querySelector(s);
+  const host = $('#graph3d'), labels = $('#labels'), strip = $('#steps');
+  if (!host || !window.ForceGraph3D) return;
+  const SAMPLE = [['Bash', 'package.json'], ['Edit', 'app.js'], ['Edit', 'styles.css'], ['Grep', 'app.js'], ['Read', 'app.js'], ['Read', 'server.mjs']].map(([tool, file]) => ({ tool, file }));
+  const COLOR = { agent: '#ffc46b', tool: '#5ee6c5', file: '#8ab4ff' };
+  const pills = new Map();
+  const idOf = end => end.id ?? end;
+  let data = { nodes: [], links: [] }, project = null, key = null, steps = [], step = 0;
+  let selected = null, hovered = null, holdUntil = 0, over = false, down = false;
+  let mx = 0, my = 0, vx = 0, vy = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const palette = ['#7aa2ff', '#8fb8d8', '#a9a6e8', '#6fc3c9', '#b8c2d6', '#64d3a2'];
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let graphData = { nodes: [], links: [] };
-  let currentProject = null;
-  let events = [];
-  let selectedPath = '';
-  let paused = reduceMotion;
-  let activePaths = new Set();
-  const nodeColor = node => node.path === selectedPath ? '#ffffff' : activePaths.has(node.path) ? '#ffb454' : palette[node.colorIndex];
-  const linkColor = link => link.active ? '#ffcf8f' : '#d9d0c8';
-
-  const graph = new Factory(host, { controlType: 'orbit', rendererConfig: { alpha: true, antialias: true } })
-    .backgroundColor('rgba(0,0,0,0)')
-    .showNavInfo(false)
-    .enableNodeDrag(true)
-    .nodeRelSize(4.2)
-    .nodeOpacity(0.96)
-    .nodeResolution(12)
-    .nodeLabel(node => `${node.path.replace(/[<>&]/g, '')} (${node.kind || node.language || 'source'})`)
-    .nodeVal(node => Math.min(7, 1.4 + Math.sqrt(node.degree || 0)))
-    .nodeColor(nodeColor)
-    .linkColor(linkColor)
-    .linkOpacity(0.5)
-    .linkWidth(link => link.active ? 0.65 : 0.22)
-    .linkDirectionalParticles(link => paused ? 0 : link.active ? 3 : graphData.links.length > 2500 ? 0 : 1)
-    .linkDirectionalParticleWidth(link => link.active ? 1.8 : 1.05)
-    .linkDirectionalParticleColor(link => link.active ? '#ffd8a3' : '#8fa6d6')
-    .linkDirectionalParticleSpeed(0.0024)
-    .d3AlphaDecay(0.035)
-    .d3VelocityDecay(0.28)
-    .cooldownTicks(220)
-    .onNodeClick(node => {
-      if (node && !node.kind) window.dispatchEvent(new CustomEvent('claudemind:select-file', { detail: node.path }));
-    })
-    .onBackgroundClick(() => window.dispatchEvent(new CustomEvent('claudemind:clear-selection')))
-    .onEngineStop(() => { if (graphData.nodes.length) graph.zoomToFit(550, 72); });
-
-  const resizeObserver = new ResizeObserver(() => {
-    const bounds = host.getBoundingClientRect();
-    graph.width(Math.max(1, bounds.width)).height(Math.max(1, bounds.height));
-  });
-  resizeObserver.observe(host);
-
-  function toGraph(project) {
-    const linkedPaths = new Set((project?.edges || []).flatMap(edge => [edge.from, edge.to]));
-    const files = (project?.files || []).filter(file => file.type !== 'folder' && (file.language || linkedPaths.has(file.path)));
-    const ids = new Set(files.map(file => file.path));
-    const degree = new Map(files.map(file => [file.path, 0]));
-    const links = (project?.edges || []).filter(edge => ids.has(edge.from) && ids.has(edge.to)).map(edge => {
-      degree.set(edge.from, (degree.get(edge.from) || 0) + 1);
-      degree.set(edge.to, (degree.get(edge.to) || 0) + 1);
-      return { source: edge.from, target: edge.to, active: false };
-    });
-    const nodes = files.map(file => {
-      const parent = file.path.split('/').slice(0, -1).join('/') || project?.name || 'root';
-      let hash = 2166136261;
-      for (let i = 0; i < parent.length; i++) hash = Math.imul(hash ^ parent.charCodeAt(i), 16777619);
-      return { id: file.path, path: file.path, language: file.language, degree: degree.get(file.path) || 0, colorIndex: (hash >>> 0) % palette.length };
-    });
-    return { nodes, links };
-  }
-
-  const SAMPLE = [['Read', 'server.mjs'], ['Read', 'app.js'], ['Grep', 'app.js'], ['Edit', 'styles.css'], ['Edit', 'app.js'], ['Bash', 'package.json']].map(([tool, file]) => ({ tool, file }));
-  let currentKey = null;
-
-  function withWorkflow({ nodes, links }, list) {
-    const add = (id, kind, colorIndex) => nodes.some(n => n.id === id) || nodes.push({ id, path: id, kind, colorIndex, degree: 6 });
-    const link = (source, target) => links.some(l => l.source === source && l.target === target) || links.push({ source, target, active: false });
-    for (const { tool, file } of list) {
-      add('Claude Code', 'agent', 3);
-      add(tool, 'tool', 5);
-      link('Claude Code', tool);
-      if (!file) continue;
-      let node = nodes.find(n => n.path === file || n.path.endsWith('/' + file));
-      if (!node) { add(file, 'file', 0); node = nodes[nodes.length - 1]; }
-      link(tool, node.id);
-    }
-    return { nodes, links };
-  }
-
-  function update(project, nextEvents, path) {
-    events = nextEvents || [];
-    selectedPath = path || '';
-    const recent = events.slice(0, 30).filter(event => event.tool);
-    const sample = !recent.length && !project?.files?.length;
-    const key = recent.map(event => `${event.tool}:${event.file || ''}`).join('|');
-    if (project !== currentProject || key !== currentKey) {
-      currentProject = project;
-      currentKey = key;
-      const old = new Map(graphData.nodes.map(node => [node.id, node]));
-      const next = withWorkflow(toGraph(project), sample ? SAMPLE : recent);
-      next.nodes = next.nodes.map(node => Object.assign(old.get(node.id) || {}, node));
-      graphData = next;
-      graph.graphData(graphData);
-    }
-    document.querySelector('#sample-note').hidden = !sample;
-    activePaths = new Set();
-    for (const event of events.slice(0, 30)) {
-      if (!event.file) continue;
-      for (const node of graphData.nodes) {
-        if (node.path === event.file || node.path.endsWith('/' + event.file)) activePaths.add(node.path);
-      }
-    }
-    const active = new Set(activePaths);
-    graphData.links.forEach(link => { link.active = active.has(link.source?.id || link.source) || active.has(link.target?.id || link.target); });
-    graph.nodeColor(nodeColor).linkColor(linkColor);
-  }
-
-  function orbit(horizontal, vertical = 0) {
-    const camera = graph.camera();
-    const target = graph.controls().target;
-    const dx = camera.position.x - target.x, dy = camera.position.y - target.y, dz = camera.position.z - target.z;
-    const radius = Math.max(1, Math.hypot(dx, dy, dz));
-    let theta = Math.atan2(dx, dz) + horizontal;
-    let phi = Math.acos(Math.max(-1, Math.min(1, dy / radius))) + vertical;
-    phi = Math.max(0.12, Math.min(Math.PI - 0.12, phi));
-    graph.cameraPosition({ x: radius * Math.sin(phi) * Math.sin(theta), y: radius * Math.cos(phi), z: radius * Math.sin(phi) * Math.cos(theta) }, { x: target.x, y: target.y, z: target.z }, 450);
-  }
-
-  const labels = document.querySelector('#labels');
-  (function placeLabels() {
-    labels.replaceChildren(...graphData.nodes.filter(node => node.kind && node.x !== undefined).map(node => {
-      const point = graph.graph2ScreenCoords(node.x, node.y, node.z);
-      const tag = document.createElement('span');
-      tag.textContent = node.path;
-      tag.style.cssText = `left:${point.x}px;top:${point.y}px`;
-      return tag;
-    }));
-    requestAnimationFrame(placeLabels);
-  })();
+  const graph = new window.ForceGraph3D(host, { controlType: 'orbit', rendererConfig: { alpha: true, antialias: true } })
+    .backgroundColor('rgba(0,0,0,0)').showNavInfo(false).nodeLabel(() => '').nodeRelSize(3)
+    .nodeColor(n => COLOR[n.kind || 'file']).linkOpacity(0.45).linkDirectionalParticleSpeed(0.006)
+    .onNodeClick(choose).onNodeHover(n => { hovered = n?.id ?? null; paint(); })
+    .onBackgroundClick(() => { document.dispatchEvent(new CustomEvent('claudemind:clear-selection')); fit(); });
   graph.d3Force('link').distance(70);
   graph.d3Force('charge').strength(-220);
   graph.warmupTicks(90);
-  update(null, [], '');
-  setTimeout(() => graph.zoomToFit(600, 180), 900);
+  new ResizeObserver(() => graph.width(host.clientWidth).height(host.clientHeight)).observe(host);
 
-  window.ClaudeMindGraph = {
-    update,
-    fit: () => graph.zoomToFit(700, 90),
-    focus: path => {
-      const node = graphData.nodes.find(item => item.path === path);
-      if (node) graph.cameraPosition({ x: (node.x || 0) + 45, y: (node.y || 0) + 35, z: (node.z || 0) + 80 }, node, 800);
-    },
-    orbit,
-    motion: value => {
-      paused = !!value;
-      update(currentProject, events, selectedPath);
-      if (paused) graph.controls().autoRotate = false;
-    }
-  };
-
-  if (!reduceMotion) {
-    graph.controls().autoRotate = true;
-    graph.controls().autoRotateSpeed = 0.12;
+  function lit() {
+    const focus = hovered ?? selected;
+    if (focus !== null) return new Set([focus, ...data.links.flatMap(l => idOf(l.source) === focus ? [idOf(l.target)] : idOf(l.target) === focus ? [idOf(l.source)] : [])]);
+    const now = steps[step];
+    return new Set(now ? ['Claude Code', now.tool, now.node] : []);
   }
+
+  function paint() {
+    const set = lit(), focused = (hovered ?? selected) !== null;
+    data.links.forEach(l => { l.active = set.has(idOf(l.source)) && set.has(idOf(l.target)); });
+    pills.forEach((el, id) => {
+      el.classList.toggle('lit', set.has(id));
+      el.classList.toggle('dim', focused && !set.has(id));
+    });
+    [...strip.children].forEach((b, i) => b.classList.toggle('now', i === step));
+    graph.linkColor(l => l.active ? '#ffd79a' : '#6f7fb0').linkWidth(l => l.active ? 1 : 0.3)
+      .linkDirectionalParticles(l => paused ? 0 : l.active ? 4 : data.links.length > 2000 ? 0 : 1)
+      .linkDirectionalParticleWidth(l => l.active ? 2.4 : 1);
+  }
+
+  function select(id) {
+    const node = data.nodes.find(n => n.id === id || n.id.endsWith('/' + id));
+    if (!node) return;
+    selected = node.id;
+    paint();
+    const camera = graph.camera().position, target = graph.controls().target;
+    const d = [camera.x - target.x, camera.y - target.y, camera.z - target.z];
+    const k = 140 / (Math.hypot(...d) || 1);
+    graph.cameraPosition({ x: node.x + d[0] * k, y: node.y + d[1] * k, z: node.z + d[2] * k }, { x: node.x, y: node.y, z: node.z }, 1200);
+    holdUntil = performance.now() + 1300;
+  }
+
+  function choose(node) {
+    if (node.kind === 'agent' || node.kind === 'tool') select(node.id);
+    else document.dispatchEvent(new CustomEvent('claudemind:select-file', { detail: node.id }));
+  }
+
+  function build(list) {
+    const linked = new Set((project?.edges || []).flatMap(e => [e.from, e.to]));
+    const nodes = (project?.files || []).filter(f => f.type !== 'folder' && (f.language || linked.has(f.path))).map(f => ({ id: f.path, path: f.path }));
+    const ids = new Set(nodes.map(n => n.id));
+    const links = (project?.edges || []).filter(e => ids.has(e.from) && ids.has(e.to)).map(e => ({ source: e.from, target: e.to }));
+    const add = (id, kind) => nodes.some(n => n.id === id) || nodes.push({ id, path: id, kind });
+    const link = (source, target) => links.some(l => l.source === source && l.target === target) || links.push({ source, target });
+    steps = list.slice().reverse().map(({ tool, file }) => {
+      add('Claude Code', 'agent');
+      add(tool, 'tool');
+      link('Claude Code', tool);
+      let node = null;
+      if (file) {
+        node = nodes.find(n => n.path === file || n.path.endsWith('/' + file));
+        if (!node) { add(file, 'file'); node = nodes.at(-1); }
+        link(tool, node.id);
+      }
+      return { tool, file, node: node?.id };
+    });
+    return { nodes, links };
+  }
+
+  function syncPills() {
+    const keep = data.nodes.length <= 80 ? data.nodes : data.nodes.filter(n => n.kind);
+    pills.forEach((el, id) => { if (!keep.some(n => n.id === id)) { el.remove(); pills.delete(id); } });
+    for (const node of keep) {
+      if (pills.has(node.id)) continue;
+      const el = document.createElement('button');
+      el.className = `pill ${node.kind || 'file'}`;
+      el.textContent = node.path.split('/').pop();
+      el.title = node.path;
+      el.onclick = () => choose(data.nodes.find(n => n.id === node.id));
+      el.onpointerenter = () => { hovered = node.id; paint(); };
+      el.onpointerleave = () => { hovered = null; paint(); };
+      labels.append(el);
+      pills.set(node.id, el);
+    }
+  }
+
+  function update(nextProject, events = [], path = '') {
+    const recent = events.slice(0, 12).filter(e => e.tool);
+    const sample = !recent.length && !nextProject?.files?.length;
+    const nextKey = recent.map(e => e.id).join('|');
+    if (!path) selected = null;
+    if (nextProject !== project || nextKey !== key) {
+      project = nextProject;
+      key = nextKey;
+      const old = new Map(data.nodes.map(n => [n.id, n]));
+      const next = build(sample ? SAMPLE : recent);
+      next.nodes = next.nodes.map(n => Object.assign(old.get(n.id) || {}, n));
+      data = next;
+      graph.graphData(data);
+      step = Math.max(0, steps.length - 1);
+      syncPills();
+      strip.replaceChildren(...steps.map((s, i) => {
+        const b = document.createElement('button');
+        b.textContent = `${s.tool} ${s.file || ''}`;
+        b.onclick = () => { step = i; select(s.node || s.tool); };
+        return b;
+      }));
+      setTimeout(fit, 700);
+    }
+    $('#sample-note').hidden = !sample;
+    paint();
+  }
+
+  const fit = () => { if (selected === null) graph.zoomToFit(900, 170); };
+
+  // Cursor steering: still in the middle so nodes are easy to click, turning faster toward the edges.
+  const pull = v => Math.sign(v) * Math.max(0, Math.abs(v) - 0.35) / 0.65;
+  addEventListener('pointermove', e => {
+    over = e.pointerType === 'mouse' && !!e.target.closest('#graph3d');
+    mx = e.clientX / innerWidth * 2 - 1;
+    my = e.clientY / innerHeight * 2 - 1;
+  });
+  document.documentElement.addEventListener('pointerleave', () => { over = false; });
+  host.addEventListener('pointerdown', () => { down = true; });
+  addEventListener('pointerup', () => { down = false; });
+
+  (function frame(now = 0) {
+    const free = !paused && !down && hovered === null && now > holdUntil;
+    vx += ((free ? over ? pull(mx) * 0.03 : selected === null ? 0.0012 : 0 : 0) - vx) * 0.08;
+    vy += ((free && over ? pull(my) * 0.022 : 0) - vy) * 0.08;
+    if (Math.abs(vx) + Math.abs(vy) > 0.0001) {
+      const camera = graph.camera(), t = graph.controls().target;
+      const x = camera.position.x - t.x, y = camera.position.y - t.y, z = camera.position.z - t.z;
+      const r = Math.hypot(x, y, z) || 1;
+      const theta = Math.atan2(x, z) + vx;
+      const phi = Math.max(0.15, Math.min(Math.PI - 0.15, Math.acos(y / r) + vy));
+      camera.position.set(t.x + r * Math.sin(phi) * Math.sin(theta), t.y + r * Math.cos(phi), t.z + r * Math.sin(phi) * Math.cos(theta));
+      camera.lookAt(t);
+    }
+    for (const node of data.nodes) {
+      const el = pills.get(node.id);
+      if (!el || node.x === undefined) continue;
+      const p = graph.graph2ScreenCoords(node.x, node.y, node.z);
+      el.style.transform = `translate(${p.x}px,${p.y}px)`;
+    }
+    requestAnimationFrame(frame);
+  })();
+
+  setInterval(() => {
+    if (paused || selected !== null || hovered !== null || !steps.length) return;
+    step = (step + 1) % steps.length;
+    paint();
+  }, 2200);
+
+  window.ClaudeMindGraph = { update, fit, focus: select, motion: value => { paused = !!value; paint(); } };
+  update(null);
 })();
